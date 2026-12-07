@@ -45,6 +45,7 @@ import { hardwareAccelerationHelp } from "./hardwareAcceleration";
 import { WatchTogetherOverlay } from "./watchTogether/WatchTogetherOverlay";
 import { panelVisible } from "./watchTogether/partySync";
 import { useWatchTogether } from "./watchTogether/useWatchTogether";
+import { boostVolume } from "./volumeBoost";
 
 type Props = {
   itemKind: ItemKind;
@@ -1437,6 +1438,16 @@ export function Player({
   }, [togetherCode, shareToken]);
 
   const applePlayer = isIOSDevice();
+
+  // Play louder than the browser's 100% (see volumeBoost).
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onPlay = () => boostVolume(video, applePlayer);
+    video.addEventListener("playing", onPlay);
+    return () => video.removeEventListener("playing", onPlay);
+  }, [applePlayer]);
+
   const duration = movieDurationMs(session, movieDurRef.current || dur);
   const upNextSeconds = prefs.data?.upnext_seconds ?? 10;
   const skipTo = !inParty ? skipTarget(pos, session?.recap, session?.intro) : null;

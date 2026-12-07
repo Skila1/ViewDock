@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- the player plays 50% louder than before at full volume, with a limiter so loud scenes don't distort
+
 ## 1.0.6
 
 - make the Next Episode button text readable
