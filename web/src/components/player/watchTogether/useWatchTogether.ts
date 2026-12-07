@@ -64,6 +64,7 @@ export function useWatchTogether(opts: Options) {
   const [hostId, setHostId] = useState("");
   const [memberId, setMemberId] = useState("");
   const [sharedControl, setSharedControl] = useState(false);
+  const [volumePct, setVolumePct] = useState(0);
   const [panel, setPanelState] = useState<PartyPanel>("everyone");
   const [syncInfo, setSyncInfo] = useState<PartySyncInfo | null>(null);
   const [sync, setSync] = useState<WTSync>({ playing: false, positionMs: 0 });
@@ -125,6 +126,7 @@ export function useWatchTogether(opts: Options) {
       setMembers(msg.members ?? []);
       setHostId(msg.host ?? "");
       setSharedControl(Boolean(msg.shared_control));
+      setVolumePct(msg.volume_pct ?? 0);
       setPanelState(msg.panel ?? "everyone");
       if (msg.sync) setSyncInfo(msg.sync);
       const positionMs = projectTimeline(msg.position_ms ?? 0, msg.server_ms ?? 0, Boolean(msg.playing), clock.serverNow());
@@ -235,6 +237,7 @@ export function useWatchTogether(opts: Options) {
       wsRef.current = null;
       ws?.close();
       clock.reset();
+      setVolumePct(0);
       setStatus("idle");
     };
   }, [code, guestKind, guestId, send]);
@@ -253,6 +256,7 @@ export function useWatchTogether(opts: Options) {
   );
 
   const setShared = useCallback((on: boolean) => send({ type: "settings", shared_control: on }), [send]);
+  const setVolume = useCallback((pct: number) => send({ type: "volume", volume_pct: pct }), [send]);
   const setPanel = useCallback((next: PartyPanel) => send({ type: "settings", panel: next }), [send]);
 
   const isHost = Boolean(memberId) && memberId === hostId;
@@ -277,6 +281,8 @@ export function useWatchTogether(opts: Options) {
     send,
     control,
     setSharedControl: setShared,
+    volumePct,
+    setVolume,
     panel,
     setPanel,
     sharePath: opts.shareToken

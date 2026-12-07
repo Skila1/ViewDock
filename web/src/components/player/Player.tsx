@@ -45,7 +45,7 @@ import { hardwareAccelerationHelp } from "./hardwareAcceleration";
 import { WatchTogetherOverlay } from "./watchTogether/WatchTogetherOverlay";
 import { panelVisible } from "./watchTogether/partySync";
 import { useWatchTogether } from "./watchTogether/useWatchTogether";
-import { boostVolume } from "./volumeBoost";
+import { boostVolume, setPartyVolume } from "./volumeBoost";
 
 type Props = {
   itemKind: ItemKind;
@@ -1448,6 +1448,11 @@ export function Player({
     return () => video.removeEventListener("playing", onPlay);
   }, [applePlayer]);
 
+  // The party's volume change applies to everyone in it.
+  useEffect(() => {
+    setPartyVolume(videoRef.current, wt.volumePct);
+  }, [wt.volumePct]);
+
   const duration = movieDurationMs(session, movieDurRef.current || dur);
   const upNextSeconds = prefs.data?.upnext_seconds ?? 10;
   const skipTo = !inParty ? skipTarget(pos, session?.recap, session?.intro) : null;
@@ -1601,6 +1606,8 @@ export function Player({
           isHost={wt.isHost}
           sharedControl={wt.sharedControl}
           onSharedControl={wt.setSharedControl}
+          volumePct={wt.volumePct}
+          onVolume={wt.canControl ? wt.setVolume : undefined}
           panel={wt.panel}
           onPanel={wt.setPanel}
           onClose={canTogglePanel ? () => setPanelLocal("closed") : undefined}

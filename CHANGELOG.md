@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Watch Together party volume: the host, or everyone while shared control is on, can raise or lower the volume for the whole party from -500% to +500% in steps of 50%
+
 ## 1.0.7
 
 - the player plays 50% louder than before at full volume, with a limiter so loud scenes don't distort

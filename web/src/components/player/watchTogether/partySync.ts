@@ -43,6 +43,8 @@ export type PartyState = {
   item_kind: string;
   item_id: string;
   shared_control: boolean;
+  /** Party volume change in percent, -500 to 500 in steps of 50. */
+  volume_pct?: number;
   panel?: PartyPanel;
   sync: PartySyncInfo;
   reason?: string;

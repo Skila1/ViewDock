@@ -1,0 +1,1 @@
+ALTER TABLE watch_rooms ADD COLUMN volume_pct INTEGER NOT NULL DEFAULT 0;

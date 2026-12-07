@@ -1,4 +1,5 @@
-import { Copy, LogOut, Radio, Users, X } from "lucide-react";
+import { Copy, LogOut, Minus, Plus, Radio, Users, Volume2, X } from "lucide-react";
+import { clampPartyVolume, PARTY_VOLUME_MAX, PARTY_VOLUME_STEP } from "../volumeBoost";
 import { cn } from "@/lib/cn";
 import type { PartyMember, PartyPanel, PartySyncInfo } from "./partySync";
 import type { PartyStatus, WTSync } from "./useWatchTogether";
@@ -14,6 +15,10 @@ type Props = {
   isHost?: boolean;
   sharedControl?: boolean;
   onSharedControl?: (on: boolean) => void;
+  /** Party volume change in percent. */
+  volumePct?: number;
+  /** Changes the party volume; absent for members who cannot control playback. */
+  onVolume?: (pct: number) => void;
   panel?: PartyPanel;
   onPanel?: (panel: PartyPanel) => void;
   onClose?: () => void;
@@ -52,6 +57,8 @@ export function WatchTogetherOverlay({
   isHost,
   sharedControl,
   onSharedControl,
+  volumePct = 0,
+  onVolume,
   panel = "everyone",
   onPanel,
   onClose,
@@ -127,6 +134,7 @@ export function WatchTogetherOverlay({
           Everyone can pause and seek
         </label>
       ) : null}
+      <PartyVolume pct={volumePct} onChange={onVolume} />
       {isHost && onPanel ? (
         <label className="mt-2 flex items-center justify-between gap-2 text-xs text-dim">
           Show this panel to
@@ -160,5 +168,56 @@ export function WatchTogetherOverlay({
         </button>
       ) : null}
     </aside>
+  );
+}
+
+function volumeLabel(pct: number) {
+  return pct === 0 ? "Normal" : `${pct > 0 ? "+" : ""}${pct}%`;
+}
+
+/** Party-wide volume, -500% to +500% in steps of 50%. Read-only without control. */
+function PartyVolume({ pct, onChange }: { pct: number; onChange?: (pct: number) => void }) {
+  const step = (dir: 1 | -1) => onChange?.(clampPartyVolume(pct + dir * PARTY_VOLUME_STEP));
+  return (
+    <div className="mt-2 text-xs text-dim">
+      <div className="flex items-center gap-2">
+        <Volume2 size={12} aria-hidden />
+        <span className="flex-1">Party volume</span>
+        <span className="tabular-nums text-ink">{volumeLabel(pct)}</span>
+      </div>
+      {onChange ? (
+        <div className="mt-1 flex items-center gap-1.5">
+          <button
+            type="button"
+            className="rounded border border-line p-0.5 text-ink disabled:opacity-40"
+            onClick={() => step(-1)}
+            disabled={pct <= -PARTY_VOLUME_MAX}
+            aria-label="Lower party volume"
+          >
+            <Minus size={12} />
+          </button>
+          <input
+            type="range"
+            className="min-w-0 flex-1 accent-accent"
+            min={-PARTY_VOLUME_MAX}
+            max={PARTY_VOLUME_MAX}
+            step={PARTY_VOLUME_STEP}
+            value={pct}
+            onChange={(e) => onChange(clampPartyVolume(Number(e.target.value)))}
+            aria-label="Party volume"
+            aria-valuetext={volumeLabel(pct)}
+          />
+          <button
+            type="button"
+            className="rounded border border-line p-0.5 text-ink disabled:opacity-40"
+            onClick={() => step(1)}
+            disabled={pct >= PARTY_VOLUME_MAX}
+            aria-label="Raise party volume"
+          >
+            <Plus size={12} />
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }

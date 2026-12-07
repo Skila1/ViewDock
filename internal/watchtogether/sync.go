@@ -60,6 +60,7 @@ type clientMsg struct {
 	Buffering     bool    `json:"buffering"`
 	SharedControl *bool   `json:"shared_control"`
 	Panel         *string `json:"panel"`
+	VolumePct     *int    `json:"volume_pct"`
 }
 
 type outbound struct {
@@ -169,6 +170,18 @@ func (h *Hub) handle(roomID, principalID string, msg clientMsg, now time.Time) (
 		room.Seq++
 		snap = snapshotLocked(room)
 		out.all = h.stateLocked(room, now)
+	case "volume":
+		if msg.VolumePct == nil || !room.canControl(principalID) {
+			out.reply = h.stateLocked(room, now)
+			break
+		}
+		room.VolumePct = ClampVolume(*msg.VolumePct)
+		room.Seq++
+		snap = snapshotLocked(room)
+		st := h.stateLocked(room, now)
+		st["reason"] = "volume"
+		st["by"] = m.DisplayName
+		out.all = st
 	case "position":
 		room.Stats.Reports++
 		m.rep = report{
@@ -555,4 +568,20 @@ func (h *Hub) SyncSnapshot() map[string]any {
 		"rooms": rooms, "members": members, "connected": conns, "max_drift_ms": worst,
 		"target_ms": syncTargetMS, "hard_ms": h.driftLimit(), "stats": stats, "server_ms": now.UnixMilli(),
 	}
+}
+
+// Party volume limits, in percent.
+const (
+	MaxVolumePct  = 500
+	VolumeStepPct = 50
+)
+
+// ClampVolume rounds a party volume change to its step and limits it to
+// plus or minus MaxVolumePct.
+func ClampVolume(pct int) int {
+	pct = max(-MaxVolumePct, min(MaxVolumePct, pct))
+	if pct >= 0 {
+		return (pct + VolumeStepPct/2) / VolumeStepPct * VolumeStepPct
+	}
+	return -((-pct + VolumeStepPct/2) / VolumeStepPct * VolumeStepPct)
 }

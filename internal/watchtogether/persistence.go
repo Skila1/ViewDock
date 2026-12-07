@@ -17,7 +17,7 @@ func (h *Hub) restore(ctx context.Context) {
 	if h.DB == nil {
 		return
 	}
-	rows, err := h.queryContext(ctx, `SELECT id, invite_code, item_kind, item_id, share_path, host_id, owner_id, playing, position_ms, clock, sequence, queue_json, intermission_until, shared_control, panel, banned_json FROM watch_rooms`)
+	rows, err := h.queryContext(ctx, `SELECT id, invite_code, item_kind, item_id, share_path, host_id, owner_id, playing, position_ms, clock, sequence, queue_json, intermission_until, shared_control, panel, banned_json, volume_pct FROM watch_rooms`)
 	if err != nil {
 		slog.Warn("watch party restore", "err", err)
 		return
@@ -28,7 +28,7 @@ func (h *Hub) restore(ctx context.Context) {
 		var playing, shared int
 		var clock string
 		var queueJSON, intermission, bannedJSON string
-		if err := rows.Scan(&room.ID, &room.InviteCode, &room.ItemKind, &room.ItemID, &room.SharePath, &room.HostID, &room.OwnerID, &playing, &room.PositionMS, &clock, &room.Seq, &queueJSON, &intermission, &shared, &room.Panel, &bannedJSON); err != nil {
+		if err := rows.Scan(&room.ID, &room.InviteCode, &room.ItemKind, &room.ItemID, &room.SharePath, &room.HostID, &room.OwnerID, &playing, &room.PositionMS, &clock, &room.Seq, &queueJSON, &intermission, &shared, &room.Panel, &bannedJSON, &room.VolumePct); err != nil {
 			slog.Warn("watch party restore row", "err", err)
 			continue
 		}
@@ -44,6 +44,7 @@ func (h *Hub) restore(ctx context.Context) {
 		room.Members = map[string]*Member{}
 		room.Votes = map[string]map[string]bool{}
 		room.Panel = normalPanel(room.Panel)
+		room.VolumePct = ClampVolume(room.VolumePct)
 		var banned []string
 		_ = json.Unmarshal([]byte(bannedJSON), &banned)
 		for _, id := range banned {
@@ -92,6 +93,7 @@ type roomSnapshot struct {
 	ID, InviteCode, ItemKind, ItemID, SharePath, HostID, OwnerID, Panel string
 	Playing, SharedControl                                              bool
 	PositionMS, Seq                                                     int64
+	VolumePct                                                           int
 	Clock, IntermissionUntil                                            time.Time
 	Queue                                                               []QueueItem
 	Banned                                                              []string
@@ -102,7 +104,7 @@ func snapshotLocked(room *Room) *roomSnapshot {
 	s := &roomSnapshot{
 		ID: room.ID, InviteCode: room.InviteCode, ItemKind: room.ItemKind, ItemID: room.ItemID,
 		SharePath: room.SharePath, HostID: room.HostID, OwnerID: room.OwnerID, Playing: room.Playing, SharedControl: room.SharedControl,
-		Panel:      normalPanel(room.Panel),
+		Panel: normalPanel(room.Panel), VolumePct: room.VolumePct,
 		PositionMS: room.PositionMS, Seq: room.Seq, Clock: room.Clock, IntermissionUntil: room.IntermissionUntil,
 		Queue:  append([]QueueItem(nil), room.Queue...),
 		Banned: []string{},
@@ -149,16 +151,16 @@ func (h *Hub) saveTx(ctx context.Context, s *roomSnapshot) error {
 	queueJSON, _ := json.Marshal(s.Queue)
 	bannedJSON, _ := json.Marshal(s.Banned)
 	if _, err := tx.ExecContext(ctx, h.query(`
-		INSERT INTO watch_rooms(id, invite_code, item_kind, item_id, share_path, host_id, owner_id, playing, position_ms, clock, sequence, created_at, updated_at, queue_json, intermission_until, shared_control, panel, banned_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO watch_rooms(id, invite_code, item_kind, item_id, share_path, host_id, owner_id, playing, position_ms, clock, sequence, created_at, updated_at, queue_json, intermission_until, shared_control, panel, banned_json, volume_pct)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET invite_code = excluded.invite_code, share_path = excluded.share_path,
 			host_id = excluded.host_id, owner_id = excluded.owner_id, playing = excluded.playing, position_ms = excluded.position_ms,
 			clock = excluded.clock, sequence = excluded.sequence, updated_at = excluded.updated_at,
 			queue_json = excluded.queue_json, intermission_until = excluded.intermission_until,
-			shared_control = excluded.shared_control, panel = excluded.panel, banned_json = excluded.banned_json
+			shared_control = excluded.shared_control, panel = excluded.panel, banned_json = excluded.banned_json, volume_pct = excluded.volume_pct
 	`), s.ID, s.InviteCode, s.ItemKind, s.ItemID, s.SharePath, s.HostID, s.OwnerID, boolInt(s.Playing), s.PositionMS,
 		s.Clock.UTC().Format(time.RFC3339Nano), s.Seq, now, now, string(queueJSON),
-		s.IntermissionUntil.UTC().Format(time.RFC3339Nano), boolInt(s.SharedControl), s.Panel, string(bannedJSON)); err != nil {
+		s.IntermissionUntil.UTC().Format(time.RFC3339Nano), boolInt(s.SharedControl), s.Panel, string(bannedJSON), s.VolumePct); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, h.query(`DELETE FROM watch_room_members WHERE room_id = ?`), s.ID); err != nil {

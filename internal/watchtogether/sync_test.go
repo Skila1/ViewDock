@@ -243,6 +243,14 @@ func TestControlPermissions(t *testing.T) {
 	if out.reply == nil || out.reply["type"] != "state" {
 		t.Fatalf("non-host should get the state back, got %v", out.reply)
 	}
+	vol := 150
+	if out := p.send(t, guestID, clientMsg{Type: "volume", VolumePct: &vol}, base.Add(time.Second)); out.all != nil || p.room.VolumePct != 0 {
+		t.Fatal("without shared control only the host may change the volume")
+	}
+	vol = 520
+	if out := p.send(t, p.ids[0], clientMsg{Type: "volume", VolumePct: &vol}, base.Add(time.Second)); out.all == nil || p.room.VolumePct != 500 || out.all["volume_pct"] != 500 {
+		t.Fatalf("host volume should clamp to 500, got %d", p.room.VolumePct)
+	}
 	on := true
 	if out := p.send(t, guestID, clientMsg{Type: "settings", SharedControl: &on}, base.Add(time.Second)); out.all != nil || p.room.SharedControl {
 		t.Fatal("only the host may enable shared control")
@@ -251,6 +259,10 @@ func TestControlPermissions(t *testing.T) {
 	out = p.send(t, guestID, clientMsg{Type: "pause", PositionMS: 5000}, base.Add(2*time.Second))
 	if out.all == nil || p.room.Playing || p.room.PositionMS != 5000 {
 		t.Fatalf("shared control pause failed: %+v", out)
+	}
+	vol = -130
+	if out := p.send(t, guestID, clientMsg{Type: "volume", VolumePct: &vol}, base.Add(2*time.Second)); out.all == nil || p.room.VolumePct != -150 {
+		t.Fatalf("shared control volume should round to -150, got %d", p.room.VolumePct)
 	}
 	if err := p.h.Control(p.room.ID, "stranger", "play"); err == nil {
 		t.Fatal("non-member control must fail")

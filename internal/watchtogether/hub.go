@@ -72,6 +72,8 @@ type Room struct {
 	IntermissionUntil time.Time
 	Votes             map[string]map[string]bool
 	SharedControl     bool
+	// VolumePct is the party volume change, -500 to 500 in steps of 50.
+	VolumePct int
 	// Panel is who sees the party panel: PanelEveryone, PanelHost or PanelHidden.
 	Panel string
 	// Banned lists principals an administrator removed; they cannot rejoin.
@@ -433,7 +435,8 @@ func (h *Hub) stateLocked(room *Room, now time.Time) map[string]any {
 		"members": h.membersLocked(room, now), "item_kind": room.ItemKind, "item_id": room.ItemID,
 		"queue": room.Queue, "intermission_until": room.IntermissionUntil,
 		"votes": voteCounts(room.Votes), "shared_control": room.SharedControl,
-		"panel": normalPanel(room.Panel), "sync": h.syncInfoLocked(room, now),
+		"volume_pct": room.VolumePct,
+		"panel":      normalPanel(room.Panel), "sync": h.syncInfoLocked(room, now),
 	}
 }
 

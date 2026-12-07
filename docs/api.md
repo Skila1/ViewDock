@@ -161,6 +161,8 @@ Buffering, paused, disconnected, unready and silent (no report for 3 s) members 
 
 The host picks who sees the party panel with `{"type":"settings","panel":"everyone"|"host"|"hidden"}`; `state` messages carry `panel`. Anyone the panel is shown to can close it for themselves, and the host can always reopen it from the player controls.
 
+`{"type":"volume","volume_pct":150}` sets the party volume, a change from -500 to 500 percent in steps of 50 (other values are rounded and clamped) that every member's player applies: +100 doubles the loudness, -100 halves it. The host may always send it, and everyone may while shared control is on; `state` messages carry `volume_pct`, and a change is broadcast with `reason: "volume"`.
+
 `GET /api/v1/admin/watch-parties` (`admin` or `users.manage`) lists every room, including Discord Activity rooms (`discord_channel_id`), with `title`, `panel`, `shared_control`, the number of `banned` members and each member's `id`, `kind`, `display_name`, `host`, `owner`, `connected`, `ready`, `buffering`, `drift_ms` and `last_seen`. `POST .../{id}/members/{member}/kick` with `{"ban":false}` removes a member (they may rejoin); with `{"ban":true}` they cannot rejoin that room. `DELETE .../{id}` ends the room for everyone. Removed clients receive `{"type":"kicked","code":"removed_by_admin"}` or `"party_ended"` and stop reconnecting. All three actions are audited. `GET /api/v1/admin/logs?actor={user id}` narrows the operational log to one user's client logs.
 
 ### Discord Activity
