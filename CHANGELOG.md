@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.9
 
 - Watch Together: closing the player to browse keeps you in the party; only Leave party leaves it, and a bar while browsing shows what the party is watching with Return and Leave
 - while in a party other titles are locked; the host's Play on another title offers Play now for everyone or Add to the party queue
