@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.8
 
 - Watch Together party volume: the host, or everyone while shared control is on, can raise or lower the volume for the whole party from -500% to +500% in steps of 50%
 
