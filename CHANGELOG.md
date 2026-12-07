@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.7
 
 - the player plays 50% louder than before at full volume, with a limiter so loud scenes don't distort
 
