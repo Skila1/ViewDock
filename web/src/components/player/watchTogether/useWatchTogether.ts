@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/api/api";
+import { api, ApiError } from "@/api/api";
 import type { WTInvite, WTRoom } from "@/types/api.gen";
 import {
   ClockSync,
@@ -7,6 +7,8 @@ import {
   projectTimeline,
   reconnectDelay,
   type PartyCorrection,
+  type PartyItem,
+  type PartyQueueItem,
   type PartyMember,
   type PartyPanel,
   type PartyState,
@@ -65,6 +67,8 @@ export function useWatchTogether(opts: Options) {
   const [memberId, setMemberId] = useState("");
   const [sharedControl, setSharedControl] = useState(false);
   const [volumePct, setVolumePct] = useState(0);
+  const [item, setItem] = useState<PartyItem | null>(null);
+  const [queue, setQueue] = useState<PartyQueueItem[]>([]);
   const [panel, setPanelState] = useState<PartyPanel>("everyone");
   const [syncInfo, setSyncInfo] = useState<PartySyncInfo | null>(null);
   const [sync, setSync] = useState<WTSync>({ playing: false, positionMs: 0 });
@@ -109,7 +113,11 @@ export function useWatchTogether(opts: Options) {
 
     const report = () => {
       const local = getLocalRef.current?.();
-      if (!local) return;
+      if (!local) {
+        // Browsing outside the player: still in the party, not counted.
+        if (lastReady !== false && send({ type: "unready" })) lastReady = false;
+        return;
+      }
       if (local.ready !== lastReady && send({ type: local.ready ? "ready" : "unready" })) {
         lastReady = local.ready;
       }
@@ -127,6 +135,15 @@ export function useWatchTogether(opts: Options) {
       setHostId(msg.host ?? "");
       setSharedControl(Boolean(msg.shared_control));
       setVolumePct(msg.volume_pct ?? 0);
+      if (msg.item_kind && msg.item_id) {
+        const title = msg.title || undefined;
+        setItem((cur) =>
+          cur && cur.kind === msg.item_kind && cur.id === msg.item_id && (cur.title === title || !title)
+            ? cur
+            : { kind: msg.item_kind, id: msg.item_id, title: title ?? (cur?.id === msg.item_id ? cur.title : undefined) },
+        );
+      }
+      setQueue(msg.queue ?? []);
       setPanelState(msg.panel ?? "everyone");
       if (msg.sync) setSyncInfo(msg.sync);
       const positionMs = projectTimeline(msg.position_ms ?? 0, msg.server_ms ?? 0, Boolean(msg.playing), clock.serverNow());
@@ -167,6 +184,7 @@ export function useWatchTogether(opts: Options) {
         if (disposed) return;
         const roomId = joined.room_id || inv.room_id || inv.id || "";
         setRoom({ id: roomId, code, item_kind: joined.item_kind ?? kind, item_id: joined.item_id ?? id, title: inv.title });
+        setItem((cur) => cur ?? { kind: joined.item_kind ?? kind, id: joined.item_id ?? id, title: inv.title });
         const ticket = await api.wtTicket(roomId);
         if (disposed) return;
         const path = ticket.ws_url || ticket.url;
@@ -223,6 +241,11 @@ export function useWatchTogether(opts: Options) {
         };
       } catch (err) {
         if (disposed) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setStatus("ended");
+          setError("This watch party has ended.");
+          return;
+        }
         setError(err instanceof Error ? err.message : "watch party connection failed");
         scheduleReconnect();
       }
@@ -238,6 +261,8 @@ export function useWatchTogether(opts: Options) {
       ws?.close();
       clock.reset();
       setVolumePct(0);
+      setItem(null);
+      setQueue([]);
       setStatus("idle");
     };
   }, [code, guestKind, guestId, send]);
@@ -258,6 +283,46 @@ export function useWatchTogether(opts: Options) {
   const setShared = useCallback((on: boolean) => send({ type: "settings", shared_control: on }), [send]);
   const setVolume = useCallback((pct: number) => send({ type: "volume", volume_pct: pct }), [send]);
   const setPanel = useCallback((next: PartyPanel) => send({ type: "settings", panel: next }), [send]);
+
+  const roomId = room?.id;
+  /** Asks for the room's state again, for a player that opens mid-party. */
+  const hello = useCallback(() => send({ type: "hello" }), [send]);
+  const addToQueue = useCallback(
+    async (kind: string, id: string) => {
+      if (roomId) await api.addCinemaQueue(roomId, { item_kind: kind, item_id: id });
+    },
+    [roomId],
+  );
+  const removeFromQueue = useCallback(
+    async (q: PartyQueueItem) => {
+      if (roomId) await api.editPartyQueue(roomId, { item_kind: q.item_kind, item_id: q.item_id, remove: true });
+    },
+    [roomId],
+  );
+  const moveInQueue = useCallback(
+    async (q: PartyQueueItem, to: number) => {
+      if (roomId) await api.editPartyQueue(roomId, { item_kind: q.item_kind, item_id: q.item_id, to });
+    },
+    [roomId],
+  );
+  const playNow = useCallback(
+    async (kind: string, id: string) => {
+      if (roomId) await api.setPartyTitle(roomId, { item_kind: kind, item_id: id });
+    },
+    [roomId],
+  );
+  /** Moves the party on from `from` to the first queued title, else to `fallback` (the next episode). */
+  const next = useCallback(
+    async (from: { kind: string; id: string }, fallback?: { kind: string; id: string }) => {
+      if (!roomId) return;
+      await api.partyNext(roomId, {
+        from_item_kind: from.kind,
+        from_item_id: from.id,
+        ...(fallback ? { item_kind: fallback.kind, item_id: fallback.id } : {}),
+      });
+    },
+    [roomId],
+  );
 
   const isHost = Boolean(memberId) && memberId === hostId;
   const peers: WTPeer[] = members.map((m) => ({ id: m.id, name: m.display_name, host: m.host }));
@@ -283,6 +348,14 @@ export function useWatchTogether(opts: Options) {
     setSharedControl: setShared,
     volumePct,
     setVolume,
+    item,
+    queue,
+    hello,
+    addToQueue,
+    removeFromQueue,
+    moveInQueue,
+    playNow,
+    next,
     panel,
     setPanel,
     sharePath: opts.shareToken

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Radio, Share2 } from "lucide-react";
 import { api } from "@/api/api";
+import { useParty } from "@/components/party/PartyProvider";
 import { ContentRatingControl } from "@/features/admin/ContentRatingControl";
 import { BackButton } from "@/components/media/BackButton";
 import { RelatedTitles } from "@/components/media/RelatedTitles";
@@ -17,6 +18,8 @@ export function MovieDetailPage() {
   const { id = "" } = useParams();
   const { me } = useAuth();
   const navigate = useNavigate();
+  // In a watch party, Play offers the host Play now or Queue instead.
+  const inParty = useParty().active;
   const [share, setShare] = useState(false);
   const q = useQuery({ queryKey: ["movie", id], queryFn: () => api.getMovie(id), enabled: Boolean(id) });
   const cont = useQuery({ queryKey: ["continue"], queryFn: api.continueWatching });
@@ -49,17 +52,19 @@ export function MovieDetailPage() {
           {movie.overview ? <p className="mt-3 max-w-2xl text-sm text-dim">{movie.overview}</p> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <WatchActions kind="movie" id={movie.id} resumeMs={resumeMs} />
-            <button
-              type="button"
-              className="tap inline-flex items-center gap-1 rounded-md border border-line px-3 text-sm"
-              onClick={async () => {
-                const room = await api.createWTRoom({ item_kind: "movie", item_id: movie.id });
-                const code = room.code || room.invite_code || room.id;
-                navigate(`/together/${code}`);
-              }}
-            >
-              <Radio size={14} /> Together
-            </button>
+            {inParty ? null : (
+              <button
+                type="button"
+                className="tap inline-flex items-center gap-1 rounded-md border border-line px-3 text-sm"
+                onClick={async () => {
+                  const room = await api.createWTRoom({ item_kind: "movie", item_id: movie.id });
+                  const code = room.code || room.invite_code || room.id;
+                  navigate(`/together/${code}`);
+                }}
+              >
+                <Radio size={14} /> Together
+              </button>
+            )}
             {hasPerm(me, "shares.create") ? (
               <button
                 type="button"

@@ -13,6 +13,9 @@ import (
 	"github.com/viewdock/viewdock/internal/auth"
 )
 
+// pingEvery is how often the server pings each party socket.
+const pingEvery = 15 * time.Second
+
 type sock struct {
 	c  *websocket.Conn
 	mu sync.Mutex
@@ -79,8 +82,35 @@ func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 	_ = c.SetReadDeadline(time.Now().Add(memberLease))
 	c.SetPongHandler(func(string) error {
 		_ = c.SetReadDeadline(time.Now().Add(memberLease))
+		h.mu.Lock()
+		if m := room.Members[p.ID()]; m != nil && m.Conn == s {
+			m.LastSeen = time.Now()
+		}
+		h.mu.Unlock()
 		return nil
 	})
+	// Browsers answer pings without running page code, so a member whose
+	// tab is in the background (browsing, or the Discord window hidden)
+	// keeps their place even when its timers are throttled.
+	stopPing := make(chan struct{})
+	defer close(stopPing)
+	go func() {
+		t := time.NewTicker(pingEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopPing:
+				return
+			case <-t.C:
+				s.mu.Lock()
+				err := c.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second))
+				s.mu.Unlock()
+				if err != nil {
+					return
+				}
+			}
+		}
+	}()
 
 	for {
 		_, data, err := c.ReadMessage()

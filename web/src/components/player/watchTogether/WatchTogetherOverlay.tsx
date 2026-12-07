@@ -1,7 +1,7 @@
-import { Copy, LogOut, Minus, Plus, Radio, Users, Volume2, X } from "lucide-react";
+import { ArrowUp, Copy, ListVideo, LogOut, Minus, Play, Plus, Radio, Users, Volume2, X } from "lucide-react";
 import { clampPartyVolume, PARTY_VOLUME_MAX, PARTY_VOLUME_STEP } from "../volumeBoost";
 import { cn } from "@/lib/cn";
-import type { PartyMember, PartyPanel, PartySyncInfo } from "./partySync";
+import type { PartyMember, PartyPanel, PartyQueueItem, PartySyncInfo } from "./partySync";
 import type { PartyStatus, WTSync } from "./useWatchTogether";
 
 type Props = {
@@ -19,6 +19,12 @@ type Props = {
   volumePct?: number;
   /** Changes the party volume; absent for members who cannot control playback. */
   onVolume?: (pct: number) => void;
+  /** Titles lined up after this one. */
+  queue?: PartyQueueItem[];
+  /** Queue editing, for the host. */
+  onQueuePlay?: (q: PartyQueueItem) => void;
+  onQueueUp?: (q: PartyQueueItem, to: number) => void;
+  onQueueRemove?: (q: PartyQueueItem) => void;
   panel?: PartyPanel;
   onPanel?: (panel: PartyPanel) => void;
   onClose?: () => void;
@@ -59,6 +65,10 @@ export function WatchTogetherOverlay({
   onSharedControl,
   volumePct = 0,
   onVolume,
+  queue = [],
+  onQueuePlay,
+  onQueueUp,
+  onQueueRemove,
   panel = "everyone",
   onPanel,
   onClose,
@@ -134,6 +144,7 @@ export function WatchTogetherOverlay({
           Everyone can pause and seek
         </label>
       ) : null}
+      <PartyQueue queue={queue} isHost={Boolean(isHost)} onPlay={onQueuePlay} onUp={onQueueUp} onRemove={onQueueRemove} />
       <PartyVolume pct={volumePct} onChange={onVolume} />
       {isHost && onPanel ? (
         <label className="mt-2 flex items-center justify-between gap-2 text-xs text-dim">
@@ -218,6 +229,60 @@ function PartyVolume({ pct, onChange }: { pct: number; onChange?: (pct: number) 
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** The party's queue. The host adds titles by browsing and pressing Play. */
+function PartyQueue({
+  queue,
+  isHost,
+  onPlay,
+  onUp,
+  onRemove,
+}: {
+  queue: PartyQueueItem[];
+  isHost: boolean;
+  onPlay?: (q: PartyQueueItem) => void;
+  onUp?: (q: PartyQueueItem, to: number) => void;
+  onRemove?: (q: PartyQueueItem) => void;
+}) {
+  return (
+    <div className="mt-2 text-xs text-dim">
+      <div className="flex items-center gap-2">
+        <ListVideo size={12} aria-hidden />
+        <span className="flex-1">Up next</span>
+        {queue.length ? <span className="text-ink">{queue.length}</span> : null}
+      </div>
+      {queue.length === 0 ? (
+        <p className="mt-1 text-[11px]">
+          {isHost ? "Nothing queued. Close the player to browse, then press Play on a title to queue it." : "Nothing queued."}
+        </p>
+      ) : (
+        <ol className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">
+          {queue.map((q, i) => (
+            <li key={`${q.item_kind}:${q.item_id}`} className="group flex items-center gap-1.5">
+              <span className="w-4 shrink-0 text-right tabular-nums">{i + 1}.</span>
+              <span className="min-w-0 flex-1 truncate text-ink">{q.title || (q.item_kind === "episode" ? "Episode" : "Movie")}</span>
+              {isHost && onPlay ? (
+                <button type="button" className="rounded p-0.5 hover:text-ink" onClick={() => onPlay(q)} aria-label={`Play ${q.title ?? "this"} now`} title="Play now">
+                  <Play size={11} />
+                </button>
+              ) : null}
+              {isHost && onUp && i > 0 ? (
+                <button type="button" className="rounded p-0.5 hover:text-ink" onClick={() => onUp(q, i - 1)} aria-label={`Move ${q.title ?? "this"} up`} title="Move up">
+                  <ArrowUp size={11} />
+                </button>
+              ) : null}
+              {isHost && onRemove ? (
+                <button type="button" className="rounded p-0.5 hover:text-danger" onClick={() => onRemove(q)} aria-label={`Remove ${q.title ?? "this"} from the queue`} title="Remove">
+                  <X size={11} />
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

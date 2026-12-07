@@ -190,6 +190,10 @@ func wire(srv *httpapi.Server, sqlDB *sql.DB, cfg config.Config, logger *slog.Lo
 	})
 	if play.WT != nil {
 		play.WT.Enabled = func() bool { return rc.Bool(cfgWatchTogether) }
+		play.WT.TitleOf = func(ctx context.Context, kind, id string) string {
+			name, _ := titleOf(ctx, libs, kind, id)
+			return name
+		}
 		rc.Bind(cfgHardDrift, func(string) { play.WT.SetHardDriftMS(rc.Int(cfgHardDrift)) })
 	}
 	rc.OnChange(cfgTMDBKey, func(string) { kickMeta() })

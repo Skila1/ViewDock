@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/api/api";
 import { Logo } from "@/components/brand/Logo";
+import { useParty } from "@/components/party/PartyProvider";
 import { PosterCard } from "@/components/layout/PosterCard";
 import { PosterGrid } from "@/components/layout/PosterGrid";
 import { applyBrowse, toBrowseItems } from "@/lib/browse";
@@ -35,6 +36,9 @@ export function ActivityPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const instanceId = activityInstanceId();
+  // Someone who closed the party's player to browse is still in the party.
+  const party = useParty();
+  const browsing = party.active;
   const [left, setLeft] = useState(() => leftPartyCode() || ((location.state as { left?: string } | null)?.left ?? ""));
   const room = useQuery({
     queryKey: ["activity-room", instanceId],
@@ -56,12 +60,12 @@ export function ActivityPage() {
   const skipped = Boolean(existing && left && existing.invite_code === left);
   const code = create.data?.room?.invite_code ?? (skipped ? undefined : existing?.invite_code);
   useEffect(() => {
-    if (!code) return;
+    if (!code || browsing) return;
     // A different party than the one left (it ended and a new one started)
     // is joined as usual.
     forgetLeftParty();
     navigate(`/together/${encodeURIComponent(code)}`, { replace: true });
-  }, [code, navigate]);
+  }, [code, browsing, navigate]);
 
   const rejoin = (invite: string) => {
     forgetLeftParty();
@@ -75,6 +79,19 @@ export function ActivityPage() {
   let body;
   if (!instanceId) {
     body = <p className="text-sm text-danger">Discord did not pass the Activity details. Close the Activity and start it again.</p>;
+  } else if (browsing) {
+    body = (
+      <TitlePicker
+        intro={
+          party.isHost
+            ? "You're hosting the party. Pick a title to play it for everyone now or add it to the queue."
+            : "You're still in the party. Other titles are locked while you're in it; leave the party to watch on your own."
+        }
+        busy={false}
+        error=""
+        onPick={watchAlone}
+      />
+    );
   } else if (room.isPending || code) {
     body = <p className="text-sm text-dim">Finding this channel's watch party…</p>;
   } else if (room.isError) {

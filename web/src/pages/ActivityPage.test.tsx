@@ -24,6 +24,8 @@ vi.mock("@/lib/discordActivity", async () => {
 
 import { api } from "@/api/api";
 import { leftPartyCode, rememberLeftParty } from "@/lib/discordActivity";
+import { PartyProvider } from "@/components/party/PartyProvider";
+import { usePartyStore } from "@/store/party";
 import { ActivityPage } from "./ActivityPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,10 +48,12 @@ async function render() {
     root.render(
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={["/activity"]}>
-          <Routes>
-            <Route path="/activity" element={<ActivityPage />} />
-            <Route path="*" element={<Where />} />
-          </Routes>
+          <PartyProvider>
+            <Routes>
+              <Route path="/activity" element={<ActivityPage />} />
+              <Route path="*" element={<Where />} />
+            </Routes>
+          </PartyProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     ),
@@ -67,6 +71,7 @@ const button = (label: string) => Array.from(document.querySelectorAll("button")
 beforeEach(() => {
   where = "";
   window.sessionStorage.clear();
+  act(() => usePartyStore.getState().leave());
   vi.mocked(api.listMovies).mockResolvedValue([
     { id: "m1", title: "Heat", year: 1995, poster_url: null, unmatched: false, metadata_source: "tmdb" },
   ]);
@@ -116,6 +121,17 @@ describe("ActivityPage", () => {
     vi.mocked(api.activityRoom).mockResolvedValue({ room: { room_id: "r", invite_code: "CODE1", title: "Heat" }, can_create: false });
     await render();
     expect(where).toBe("/together/CODE1");
+  });
+
+  it("keeps a viewer who closed the party's player in the party while they browse", async () => {
+    act(() => usePartyStore.getState().join({ code: "CODE1" }));
+    vi.mocked(api.activityRoom).mockResolvedValue({ room: { room_id: "r", invite_code: "CODE1", title: "Heat" }, can_create: false });
+    await render();
+    expect(where).toBe("");
+    expect(text()).toContain("You're still in the party");
+    const poster = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.includes("Heat"))!;
+    await act(async () => poster.click());
+    expect(where).toBe("/watch/movie/m1");
   });
 
   it("after leaving, offers Rejoin and lets the viewer watch on their own", async () => {

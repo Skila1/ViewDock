@@ -1,0 +1,1 @@
+ALTER TABLE watch_rooms ADD COLUMN title TEXT NOT NULL DEFAULT '';

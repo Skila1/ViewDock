@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { api } from "@/api/api";
+import { useParty } from "@/components/party/PartyProvider";
 import { Player } from "@/components/player/Player";
 import { isDiscordActivity, rememberLeftParty } from "@/lib/discordActivity";
 import { useAuth } from "@/store/auth";
@@ -17,6 +18,7 @@ export function TogetherPage({ guest }: Props) {
   const [unlocked, setUnlocked] = useState(false);
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
+  const party = useParty();
 
   useEffect(() => {
     if (!unlocked) return;
@@ -103,12 +105,22 @@ export function TogetherPage({ guest }: Props) {
     );
   }
 
-  const kind = (invite.item_kind === "episode" ? "episode" : "movie") as ItemKind;
+  // The party may have moved on since the invite was read.
+  const current =
+    party.ref?.code === code && party.item
+      ? party.item
+      : { kind: invite.item_kind, id: invite.item_id, title: invite.title };
+  const kind = (current.kind === "episode" ? "episode" : "movie") as ItemKind;
 
-  // Closing the player or "Leave party" leaves the party. Inside the Discord
-  // Activity the viewer then has their own session and can rejoin from the
-  // Activity's start page.
+  // Closing the player keeps the viewer in the party while they browse;
+  // only "Leave party" leaves it. Inside the Discord Activity the viewer
+  // then has their own session and can rejoin from the Activity's start page.
+  const browse = () => {
+    if (isDiscordActivity()) navigate("/activity");
+    else navigate(guest ? `/s/${token}` : "/");
+  };
   const leave = () => {
+    party.leave();
     if (isDiscordActivity()) {
       rememberLeftParty(code);
       navigate("/activity", { replace: true, state: { left: code } });
@@ -121,13 +133,14 @@ export function TogetherPage({ guest }: Props) {
 
   return (
     <Player
+      key={`${current.kind}:${current.id}`}
       itemKind={kind}
-      itemId={invite.item_id}
-      title={invite.title}
+      itemId={current.id}
+      title={current.title}
       togetherCode={code}
       shareToken={guest ? token : undefined}
       guestItem={guest ? guestItem : undefined}
-      onClose={leave}
+      onClose={browse}
       onLeaveParty={leave}
     />
   );

@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   Radio,
+  SkipForward,
   Volume2,
   VolumeX,
   X,
@@ -44,7 +45,7 @@ import { canSeekInWindow, generatedMediaEndSec, seekableBounds, vodMovieSeekable
 import { hardwareAccelerationHelp } from "./hardwareAcceleration";
 import { WatchTogetherOverlay } from "./watchTogether/WatchTogetherOverlay";
 import { panelVisible } from "./watchTogether/partySync";
-import { useWatchTogether } from "./watchTogether/useWatchTogether";
+import { usePartyPlayer } from "@/components/party/PartyProvider";
 import { boostVolume, setPartyVolume } from "./volumeBoost";
 
 type Props = {
@@ -192,6 +193,8 @@ export function Player({
   const profile = Boolean(!shareToken);
   const prefs = useQuery({ queryKey: ["prefs"], queryFn: api.getPreferences, staleTime: 60_000, enabled: profile });
   const autoplayRef = useRef(true);
+  // In a party, the end of a title moves the party on (see partySkip).
+  const partyEndRef = useRef<(() => void) | null>(null);
   autoplayRef.current = prefs.data?.autoplay ?? true;
   const [cues, setCues] = useState<Cue[]>([]);
   const [shownCues, setShownCues] = useState<Cue[]>([]);
@@ -773,6 +776,10 @@ export function Player({
       bump("ENDED");
       checkpoint("ended");
       const next = sessionRef.current?.next_episode?.id;
+      if (partyEndRef.current) {
+        partyEndRef.current();
+        return;
+      }
       if (itemKind === "movie") setMovieEnded(true);
       // Without autoplay the Next Episode prompt waits for a click.
       if (!next || autoplayRef.current) onEnded?.(next);
@@ -1302,8 +1309,7 @@ export function Player({
     }
   };
 
-  const wt = useWatchTogether({
-    code: togetherCode,
+  const wt = usePartyPlayer(togetherCode, {
     shareToken,
     guestItem,
     getLocal: () => {
@@ -1342,6 +1348,27 @@ export function Player({
   const [panelLocal, setPanelLocal] = useState<"open" | "closed" | null>(null);
   useEffect(() => setPanelLocal(null), [wt.panel]);
   const inParty = Boolean(togetherCode || wt.room);
+  // What plays next in the party: the queue first, then the next episode.
+  const nextEp = session?.next_episode;
+  const partyUpNext = !togetherCode
+    ? null
+    : wt.queue[0]
+      ? { kind: wt.queue[0].item_kind, id: wt.queue[0].item_id, title: wt.queue[0].title }
+      : nextEp?.id
+        ? { kind: "episode", id: nextEp.id, title: nextEpisodeLabel(nextEp) }
+        : null;
+  const partySkip =
+    togetherCode && wt.canControl && wt.status === "synced" && partyUpNext
+      ? () => {
+          void wt
+            .next({ kind: itemKind, id: itemId }, nextEp?.id ? { kind: "episode", id: nextEp.id } : undefined)
+            .catch(() => {});
+        }
+      : null;
+  const partySkipRef = useRef(partySkip);
+  partySkipRef.current = partySkip;
+  // Everyone's player reaches the end; the server moves the party on once.
+  partyEndRef.current = togetherCode ? () => partySkipRef.current?.() : null;
   const partyNotice = wt.status === "ended" && Boolean(wt.error);
   const panelOpen = inParty && (partyNotice || panelVisible(wt.panel, wt.isHost, panelLocal));
   const canTogglePanel = inParty && (wt.isHost || wt.panel === "everyone");
@@ -1393,7 +1420,10 @@ export function Player({
       else if (tracks.length) changeSubtitle(lastSubtitleRef.current ?? (tracks[0].index as number));
     } else if (key === "i") {
       setStatsOpen((s) => !s);
-    } else if (key === "n" && sessionRef.current?.next_episode?.id) {
+    } else if (key === "n" && partySkipRef.current) {
+      handled();
+      partySkipRef.current();
+    } else if (key === "n" && !togetherCode && sessionRef.current?.next_episode?.id) {
       handled();
       onEnded?.(sessionRef.current.next_episode.id);
     } else if (/^[0-9]$/.test(key) && duration > 0) {
@@ -1458,6 +1488,7 @@ export function Player({
   const skipTo = !inParty ? skipTarget(pos, session?.recap, session?.intro) : null;
   const nextPrompt = nextPromptAtMs(session?.credits?.start_ms, duration, upNextSeconds);
   const showNextPrompt = Boolean(session?.next_episode?.id) && !inParty && !upNextDismissed && nextPrompt != null && pos >= nextPrompt.promptAt;
+  const showPartyNext = Boolean(partySkip && partyUpNext) && !upNextDismissed && nextPrompt != null && pos >= nextPrompt.promptAt;
   const countingDown = nextPrompt != null && pos >= nextPrompt.countdownAt && autoplayRef.current && upNextSeconds > 0;
   const seekMax = Math.max(1, duration);
   const seekValue = Math.min(pos, duration);
@@ -1592,12 +1623,23 @@ export function Player({
         />
       ) : null}
 
+      {showPartyNext && partySkip && partyUpNext ? (
+        <NextEpisodePrompt
+          key={`${partyUpNext.kind}:${partyUpNext.id}`}
+          raised={showUi}
+          label={partyUpNext.title ? `Up next: ${partyUpNext.title}` : undefined}
+          seconds={null}
+          onPlay={partySkip}
+          onDismiss={() => setUpNextDismissed(true)}
+        />
+      ) : null}
+
       {movieEnded && itemKind === "movie" && !inParty && related?.length ? <EndCard titles={related} onClose={onClose} /> : null}
 
       {panelOpen ? (
         <WatchTogetherOverlay
           code={togetherCode || wt.room?.code}
-          title={wt.invite?.title || title}
+          title={wt.item?.title || wt.invite?.title || title}
           members={wt.members}
           memberId={wt.memberId}
           sync={wt.sync}
@@ -1607,6 +1649,10 @@ export function Player({
           sharedControl={wt.sharedControl}
           onSharedControl={wt.setSharedControl}
           volumePct={wt.volumePct}
+          queue={wt.queue}
+          onQueuePlay={(q) => void wt.playNow(q.item_kind, q.item_id).catch(() => {})}
+          onQueueUp={(q, to) => void wt.moveInQueue(q, to).catch(() => {})}
+          onQueueRemove={(q) => void wt.removeFromQueue(q).catch(() => {})}
           onVolume={wt.canControl ? wt.setVolume : undefined}
           panel={wt.panel}
           onPanel={wt.setPanel}
@@ -1800,6 +1846,17 @@ export function Player({
               </span>
 
               <div className="ml-auto flex items-center gap-0.5 sm:gap-1.5">
+                {partySkip && partyUpNext ? (
+                  <button
+                    type="button"
+                    className={ctrlBtn}
+                    aria-label={`Play next for the party${partyUpNext.title ? `: ${partyUpNext.title}` : ""}`}
+                    title={`Next${partyUpNext.title ? `: ${partyUpNext.title}` : ""} (N)`}
+                    onClick={partySkip}
+                  >
+                    <SkipForward size={22} fill="currentColor" strokeWidth={0} />
+                  </button>
+                ) : null}
                 {canTogglePanel ? (
                   <button
                     type="button"

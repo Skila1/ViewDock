@@ -5,7 +5,10 @@ import { Loader2 } from "lucide-react";
 import { api } from "@/api/api";
 import { useBrowseData } from "@/components/browse/useBrowse";
 import { relatedTitles } from "@/lib/browse";
+import { PartyLock } from "@/components/party/PartyLock";
+import { useParty } from "@/components/party/PartyProvider";
 import { Player } from "@/components/player/Player";
+import { partyPath } from "@/store/party";
 import type { NowPlayingInfo } from "@/components/player/PauseOverlay";
 import { ResumeChoice } from "@/components/player/ResumeChoice";
 import { filenameTitle } from "@/lib/format";
@@ -17,6 +20,7 @@ export function WatchPage({ kind }: { kind: ItemKind }) {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const party = useParty();
   const hasStart = params.has("t");
   const startMs = Number(params.get("t") || 0) || 0;
   const movie = useQuery({
@@ -103,6 +107,17 @@ export function WatchPage({ kind }: { kind: ItemKind }) {
     if (!detail || from === detail) navigate(-1);
     else navigate(detail, { replace: true });
   };
+
+  // While in a watch party other titles are locked; the party's own title
+  // plays in the party's player.
+  const partyTitle = party.active && party.item?.kind === kind && party.item.id === id;
+  useEffect(() => {
+    if (partyTitle && party.ref) navigate(partyPath(party.ref), { replace: true });
+  }, [partyTitle, party.ref, navigate]);
+  if (party.active && !partyTitle) {
+    return <PartyLock kind={kind} id={id} title={kind === "episode" && info ? info.title : title} />;
+  }
+  if (partyTitle) return null;
 
   if (!hasStart) {
     if (cont.isLoading) {

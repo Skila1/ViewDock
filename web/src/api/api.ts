@@ -316,6 +316,14 @@ export const api = {
     request<WTTicket>(`/api/v1/watch-together/rooms/${roomId}/ticket`, { method: "POST", body: {} }),
   addCinemaQueue: (roomId: string, body: { item_kind: string; item_id: string; title?: string }) =>
     request(`/api/v1/watch-together/rooms/${roomId}/queue`, { method: "POST", body }),
+  editPartyQueue: (roomId: string, body: { item_kind: string; item_id: string; remove?: boolean; to?: number }) =>
+    request(`/api/v1/watch-together/rooms/${roomId}/queue/edit`, { method: "POST", body }),
+  setPartyTitle: (roomId: string, body: { item_kind: string; item_id: string }) =>
+    request(`/api/v1/watch-together/rooms/${roomId}/title`, { method: "POST", body }),
+  partyNext: (
+    roomId: string,
+    body: { from_item_kind: string; from_item_id: string; item_kind?: string; item_id?: string },
+  ) => request(`/api/v1/watch-together/rooms/${roomId}/next`, { method: "POST", body }),
   voteCinemaNext: (roomId: string, itemId: string) =>
     request(`/api/v1/watch-together/rooms/${roomId}/vote`, { method: "POST", body: { item_id: itemId } }),
   setCinemaIntermission: (roomId: string, seconds: number) =>

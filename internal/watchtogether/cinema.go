@@ -32,29 +32,6 @@ func (h *Hub) memberRoom(r *http.Request, p *auth.Principal) (*Room, bool) {
 	return room, ok
 }
 
-func (h *Hub) handleQueue(w http.ResponseWriter, r *http.Request) {
-	room, ok := h.hostRoom(r)
-	if !ok {
-		writeDenied(w)
-		return
-	}
-	var item QueueItem
-	if json.NewDecoder(r.Body).Decode(&item) != nil || item.ItemKind == "" || item.ItemID == "" {
-		httpapi.WriteErr(w, 400, "cinema", "item_kind and item_id required")
-		return
-	}
-	if err := h.authorize(r.Context(), auth.FromRequest(r), item.ItemKind, item.ItemID); err != nil {
-		writeDenied(w)
-		return
-	}
-	h.mu.Lock()
-	room.Queue = append(room.Queue, item)
-	room.Seq++
-	h.mu.Unlock()
-	h.persistRoom(r.Context(), room)
-	h.publish(w, room.ID)
-}
-
 func (h *Hub) handleVote(w http.ResponseWriter, r *http.Request) {
 	p := auth.FromRequest(r)
 	room, ok := h.memberRoom(r, p)

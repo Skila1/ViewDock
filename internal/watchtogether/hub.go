@@ -57,8 +57,10 @@ type Room struct {
 	InviteCode string
 	ItemKind   string
 	ItemID     string
-	SharePath  string
-	HostID     string
+	// Title names the current title for members; may be empty.
+	Title     string
+	SharePath string
+	HostID    string
 	// OwnerID is the creator. The owner takes host back whenever they rejoin,
 	// so a host who steps away (or only uses Discord) does not lose the room.
 	OwnerID           string
@@ -105,6 +107,8 @@ type Hub struct {
 	AllowOrigin func(*http.Request) bool
 	DB          *sql.DB
 	Postgres    bool
+	// TitleOf names a title for queues and members; optional.
+	TitleOf func(ctx context.Context, kind, id string) string
 	// Enabled gates creating and joining rooms; nil means enabled.
 	Enabled func() bool
 	// hardDriftMS overrides driftMS when positive.
@@ -170,6 +174,9 @@ func (h *Hub) Routes(r chi.Router) {
 		r.Post("/watch-together/rooms/{id}/ticket", h.handleTicket)
 		r.Get("/watch-together/rooms/{id}/ws", h.handleWS)
 		r.Post("/watch-together/rooms/{id}/queue", h.handleQueue)
+		r.Post("/watch-together/rooms/{id}/queue/edit", h.handleQueueEdit)
+		r.Post("/watch-together/rooms/{id}/title", h.handleTitle)
+		r.Post("/watch-together/rooms/{id}/next", h.handleNext)
 		r.Post("/watch-together/rooms/{id}/vote", h.handleVote)
 		r.Post("/watch-together/rooms/{id}/intermission", h.handleIntermission)
 	})
@@ -255,7 +262,7 @@ func (h *Hub) Create(ctx context.Context, p *auth.Principal, itemKind, itemID st
 	}
 	room := &Room{
 		ID: uuid.NewString(), InviteCode: randomCode(8),
-		ItemKind: itemKind, ItemID: itemID,
+		ItemKind: itemKind, ItemID: itemID, Title: h.titleOf(ctx, itemKind, itemID),
 		HostID: p.ID(), OwnerID: p.ID(), Members: map[string]*Member{}, Clock: time.Now(),
 	}
 	if p.IsGuest() {
@@ -432,7 +439,7 @@ func (h *Hub) stateLocked(room *Room, now time.Time) map[string]any {
 	return map[string]any{
 		"type": "state", "room_id": room.ID, "host": room.HostID, "owner": room.OwnerID,
 		"playing": room.Playing, "position_ms": room.expectedAt(now), "server_ms": now.UnixMilli(), "seq": room.Seq,
-		"members": h.membersLocked(room, now), "item_kind": room.ItemKind, "item_id": room.ItemID,
+		"members": h.membersLocked(room, now), "item_kind": room.ItemKind, "item_id": room.ItemID, "title": room.Title,
 		"queue": room.Queue, "intermission_until": room.IntermissionUntil,
 		"votes": voteCounts(room.Votes), "shared_control": room.SharedControl,
 		"volume_pct": room.VolumePct,
@@ -456,7 +463,9 @@ func (h *Hub) CheckGate(ctx context.Context, room *Room, p *auth.Principal) erro
 	if p == nil || !p.IsGuest() {
 		return nil
 	}
-	return h.Gate.CanStreamMedia(ctx, p.GuestSessionID, room.ItemKind, room.ItemID)
+	// A guest's share covers one title; the party may have moved on to
+	// another, which the guest cannot play but stays in the party for.
+	return h.Gate.CanStreamMedia(ctx, p.GuestSessionID, p.MediaKind, p.MediaID)
 }
 
 func (h *Hub) dropLocked(room *Room, id string, closeConn bool) {
@@ -548,6 +557,7 @@ func (h *Hub) handleInvite(w http.ResponseWriter, r *http.Request) {
 		out["room_id"] = room.ID
 		out["item_kind"] = room.ItemKind
 		out["item_id"] = room.ItemID
+		out["title"] = room.Title
 	}
 	if room.SharePath != "" {
 		out["needs_share"] = p == nil || !p.IsGuest()

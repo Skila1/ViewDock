@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Radio, Share2 } from "lucide-react";
 import { api } from "@/api/api";
+import { useParty } from "@/components/party/PartyProvider";
 import { ContentRatingControl } from "@/features/admin/ContentRatingControl";
 import { BackButton } from "@/components/media/BackButton";
 import { RelatedTitles } from "@/components/media/RelatedTitles";
@@ -17,6 +18,8 @@ export function SeriesDetailPage() {
   const { id = "" } = useParams();
   const { me } = useAuth();
   const navigate = useNavigate();
+  // In a watch party, Play offers the host Play now or Queue instead.
+  const inParty = useParty().active;
   const [share, setShare] = useState(false);
   const q = useQuery({ queryKey: ["series", id], queryFn: () => api.getSeries(id), enabled: Boolean(id) });
   const nextEp = useQuery({
@@ -71,7 +74,7 @@ export function SeriesDetailPage() {
           {series.overview ? <p className="max-w-2xl text-sm text-dim">{series.overview}</p> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             {playEp ? <WatchActions kind="episode" id={playEp.id} resumeMs={resumeMs} /> : null}
-            {playEp ? (
+            {playEp && !inParty ? (
               <button
                 type="button"
                 className="tap inline-flex items-center gap-1 rounded-md border border-line px-3 text-sm"

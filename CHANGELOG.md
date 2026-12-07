@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Watch Together: closing the player to browse keeps you in the party; only Leave party leaves it, and a bar while browsing shows what the party is watching with Return and Leave
+- while in a party other titles are locked; the host's Play on another title offers Play now for everyone or Add to the party queue
+- party queue: the Watch Together panel lists what is up next, and the host can play, move up or remove titles
+- a skip button and the N key move the party to the next queued title or the next episode, and the party moves on by itself when a title ends
+
 ## 1.0.8
 
 - Watch Together party volume: the host, or everyone while shared control is on, can raise or lower the volume for the whole party from -500% to +500% in steps of 50%

@@ -1,3 +1,5 @@
+import { PartyBar } from "@/components/party/PartyBar";
+import { PartyProvider } from "@/components/party/PartyProvider";
 import { useEffect, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { AppShell } from "@/components/layout/AppShell";
@@ -139,6 +141,7 @@ export function App() {
       <JourneyReporter />
       <EmbedGate>
       <BootGate>
+      <PartyProvider>
       <Routes>
         <Route element={<SetupRedirect />}>
           <Route path="/setup" element={<SetupPage />} />
@@ -196,6 +199,8 @@ export function App() {
           </Route>
         </Route>
       </Routes>
+      <PartyBar />
+      </PartyProvider>
     </BootGate>
       </EmbedGate>
     </>

@@ -42,6 +42,8 @@ export type PartyState = {
   members: PartyMember[];
   item_kind: string;
   item_id: string;
+  title?: string;
+  queue?: PartyQueueItem[] | null;
   shared_control: boolean;
   /** Party volume change in percent, -500 to 500 in steps of 50. */
   volume_pct?: number;
@@ -50,6 +52,12 @@ export type PartyState = {
   reason?: string;
   by?: string;
 };
+
+/** A title lined up to play after the current one. */
+export type PartyQueueItem = { item_kind: string; item_id: string; title?: string };
+
+/** The title the party is watching. */
+export type PartyItem = { kind: string; id: string; title?: string };
 
 export type PartyCorrection = {
   action: "ok" | "rate" | "seek";
